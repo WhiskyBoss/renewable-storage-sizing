@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>家用太陽能＋儲能容量規劃｜Renewable Storage Sizing</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--muted:#5b6b7a;--line:#dde4ea;--accent:#e8862e;--accent2:#1f7a5c;--blue:#2563a8;--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header{background:linear-gradient(135deg,#14324f,#1f7a5c);color:#fff;padding:28px 16px 22px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 14px}
+header h1{margin:0 0 6px;font-size:1.55rem}
+header p{margin:0;opacity:.92;font-size:.95rem;max-width:760px}
+main{padding:16px 0 8px}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:860px){.grid{grid-template-columns:380px 1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.card h2{margin:0 0 12px;font-size:1.05rem}
+.card h3{margin:16px 0 8px;font-size:.98rem}
+.ctl{margin-bottom:13px}
+.ctl label{display:flex;justify-content:space-between;font-size:.9rem;font-weight:600;margin-bottom:4px}
+.ctl label output{color:var(--accent2);font-variant-numeric:tabular-nums}
+.ctl .row{display:flex;gap:8px;align-items:center}
+.ctl input[type=range]{flex:1;accent-color:var(--accent)}
+.ctl input[type=number]{width:92px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:.95rem}
+.ctl select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:.95rem;background:#fff}
+.hint{font-size:.8rem;color:var(--muted);margin-top:2px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:640px){.kpis{grid-template-columns:repeat(3,1fr)}}
+.kpi{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px}
+.kpi .v{font-size:1.35rem;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .k{font-size:.82rem;color:var(--muted)}
+.kpi.good .v{color:var(--accent2)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-size:.9rem;cursor:pointer}
+.tabs button.on{background:var(--accent2);color:#fff;border-color:var(--accent2)}
+canvas{width:100%;height:260px;display:block}
+.legend{font-size:.82rem;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+table{width:100%;border-collapse:collapse;font-size:.88rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+tr.hl td{background:#fff4e8;font-weight:700}
+.scroll{overflow-x:auto}
+.note{background:#fff8ec;border:1px solid #f0dcb8;border-radius:10px;padding:10px 12px;font-size:.88rem;margin-top:12px}
+footer{color:var(--muted);font-size:.82rem;padding:18px 0 30px}
+footer .card{font-size:.82rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>☀️ 家用太陽能＋儲能容量規劃</h1>
+<p>輸入家庭用電量、用電型態、屋頂太陽能容量與電池容量，以四季典型日的逐時模擬估算自發自用率、購電／售電量、停電備援時數與回本年限。所有金額與發電量均為<strong>估計</strong>，僅供初步規劃參考。</p>
+</div></header>
+
+<main class="wrap"><div class="grid">
+<section class="card" aria-label="輸入參數">
+<h2>家庭與系統參數</h2>
+
+<div class="ctl"><label>每日用電量 <output id="o-dailyKwh"></output></label>
+<div class="row"><input type="range" data-key="dailyKwh" min="3" max="40" step="0.5"><input type="number" data-key="dailyKwh" min="3" max="40" step="0.5"></div>
+<div class="hint">全家平均每日用電（kWh／日）。台灣一般家庭約 8–15 kWh／日（估計）。</div></div>
+
+<div class="ctl"><label>用電型態</label>
+<select id="in-profile">
+<option value="evening">晚間高峰（上班族：白天不在家）</option>
+<option value="daytime">白天高峰（居家辦公／白天有人）</option>
+<option value="balanced">均衡型（全天平均）</option>
+<option value="night">夜間高峰（夜貓／夜間冷氣）</option>
+</select></div>
+
+<div class="ctl"><label>所在地區（日照條件）</label>
+<select id="in-region">
+<option value="north">北部（年均等效日照約 3.1 小時／日，估計）</option>
+<option value="central" selected>中部（約 3.7 小時／日，估計）</option>
+<option value="south">南部（約 4.2 小時／日，估計）</option>
+<option value="east">東部（約 3.4 小時／日，估計）</option>
+</select>
+<div class="hint">等效滿載日照時數（PSH）為量級估計，實際受屋頂方位、傾角、遮蔭影響。</div></div>
+
+<div class="ctl"><label>太陽能板容量 <output id="o-panelKwp"></output></label>
+<div class="row"><input type="range" data-key="panelKwp" min="0" max="20" step="0.5"><input type="number" data-key="panelKwp" min="0" max="20" step="0.5"></div>
+<div class="hint">kWp。約每 1 kWp 需 5–7 m² 屋頂面積（估計）。</div></div>
+
+<div class="ctl"><label>電池容量 <output id="o-batteryKwh"></output></label>
+<div class="row"><input type="range" data-key="batteryKwh" min="0" max="30" step="0.5"><input type="number" data-key="batteryKwh" min="0" max="30" step="0.5"></div>
+<div class="hint">kWh（額定容量）。可用深度預設 90%、充放電往返效率 90%（估計）。</div></div>
+
+<div class="ctl"><label>停電時關鍵負載 <output id="o-criticalW"></output></label>
+<div class="row"><input type="range" data-key="criticalW" min="50" max="2000" step="50"><input type="number" data-key="criticalW" min="50" max="2000" step="50"></div>
+<div class="hint">冰箱、照明、路由器等必要設備合計功率（W）。</div></div>
+
+<h3>電價與成本（估計，可調整）</h3>
+<div class="ctl"><label>購電電價 <output id="o-price"></output></label>
+<div class="row"><input type="range" data-key="price" min="1" max="10" step="0.1"><input type="number" data-key="price" min="1" max="10" step="0.1"></div>
+<div class="hint">NT$／kWh。台電住宅電價依用電量累進、夏月較高，此為平均量級近似值。</div></div>
+
+<div class="ctl"><label>售電價格 <output id="o-feedIn"></output></label>
+<div class="row"><input type="range" data-key="feedIn" min="0" max="10" step="0.1"><input type="number" data-key="feedIn" min="0" max="10" step="0.1"></div>
+<div class="hint">NT$／kWh。餘電／躉購價格量級近似，實際制度與費率以經濟部公告為準。</div></div>
+
+<div class="ctl"><label>太陽能建置成本 <output id="o-costPerKwp"></output></label>
+<div class="row"><input type="range" data-key="costPerKwp" min="30000" max="120000" step="1000"><input type="number" data-key="costPerKwp" min="30000" max="120000" step="1000"></div>
+<div class="hint">NT$／kWp（估計，含逆變器與安裝）。</div></div>
+
+<div class="ctl"><label>電池建置成本 <output id="o-costPerBattKwh"></output></label>
+<div class="row"><input type="range" data-key="costPerBattKwh" min="8000" max="60000" step="1000"><input type="number" data-key="costPerBattKwh" min="8000" max="60000" step="1000"></div>
+<div class="hint">NT$／kWh（估計，含電池逆變器分攤）。</div></div>
+
+<div class="ctl"><label>系統效率 PR <output id="o-pr"></output></label>
+<div class="row"><input type="range" data-key="pr" min="0.6" max="0.95" step="0.01"><input type="number" data-key="pr" min="0.6" max="0.95" step="0.01"></div>
+<div class="hint">溫度、逆變器、線損等綜合折減係數，預設 0.80（估計）。</div></div>
+</section>
+
+<section>
+<div class="card">
+<h2>年度模擬結果（估計）</h2>
+<div class="kpis" id="kpis"></div>
+<div class="note" id="verdict"></div>
+</div>
+
+<div class="card" style="margin-top:14px">
+<h2>四季典型日逐時曲線</h2>
+<div class="tabs" id="seasonTabs"></div>
+<canvas id="chart" width="900" height="340"></canvas>
+<div class="legend">
+<span><i style="background:#e8862e"></i>太陽能發電 kW</span>
+<span><i style="background:#2563a8"></i>家庭負載 kW</span>
+<span><i style="background:#1f7a5c"></i>電池電量 %（右軸）</span>
+</div>
+<div class="scroll" style="margin-top:12px"><table id="seasonTable"></table></div>
+</div>
+
+<div class="card" style="margin-top:14px">
+<h2>電池容量敏感度（估計）</h2>
+<p class="hint" style="margin-top:0">固定其他參數，改變電池容量時的自發自用率、購電量與回本年限。電池越大自用率越高，但邊際效益遞減。</p>
+<div class="scroll"><table id="sweepTable"></table></div>
+</div>
+</section>
+</div></main>
+
+<footer class="wrap"><div class="card">
+<strong>免責聲明：</strong>本工具為非營利教育／資訊用途的簡化估計模型。發電量以地區等效日照時數與正弦日照曲線近似，未考慮逐日天氣、屋頂遮蔭、方位角、模組衰減與停機；電價、售電價格與建置成本均為量級近似（估計），台電住宅電價為累進費率、躉購費率逐年公告，實際帳單與報價請以台電、經濟部能源署公告及廠商現場評估為準。停電備援時數假設電池滿電且系統具備離網／備援功能（需混合型逆變器與備援迴路），一般併網型系統停電時會自動停機。本站不構成投資、工程或購買建議，施工與併網申請請洽合格廠商並遵守相關法規。
+</div></footer>
+
+<script>
+"use strict";
+/* ---------- Model constants (all values are labelled estimates) ---------- */
+var REGIONS = {
+  north:   { name: "北部", psh: 3.1 },
+  central: { name: "中部", psh: 3.7 },
+  south:   { name: "南部", psh: 4.2 },
+  east:    { name: "東部", psh: 3.4 }
+};
+/* pshFactor / loadFactor are normalised in code so annual means match inputs. */
+var SEASONS = [
+  { id: "spring", name: "春季", days: 92, pshFactor: 1.00, loadFactor: 0.95, sunrise: 6.0, sunset: 18.2 },
+  { id: "summer", name: "夏季", days: 92, pshFactor: 1.25, loadFactor: 1.30, sunrise: 5.4, sunset: 18.7 },
+  { id: "autumn", name: "秋季", days: 91, pshFactor: 0.95, loadFactor: 1.00, sunrise: 6.0, sunset: 17.6 },
+  { id: "winter", name: "冬季", days: 90, pshFactor: 0.70, loadFactor: 0.85, sunrise: 6.7, sunset: 17.4 }
+];
+/* 24 hourly relative weights (unnormalised) per household load profile. */
+var PROFILES = {
+  evening: { name: "晚間高峰", w: [0.5,0.4,0.35,0.3,0.3,0.45,0.9,1.1,0.7,0.45,0.4,0.4,0.45,0.4,0.4,0.45,0.6,1.1,1.9,2.4,2.5,2.2,1.6,0.9] },
+  daytime: { name: "白天高峰", w: [0.4,0.35,0.3,0.3,0.35,0.6,1.0,1.3,1.6,1.8,1.9,1.9,1.7,1.8,1.9,1.8,1.5,1.3,1.4,1.5,1.4,1.1,0.8,0.55] },
+  balanced:{ name: "均衡型",   w: [0.7,0.6,0.55,0.5,0.55,0.75,1.0,1.15,1.0,0.95,1.0,1.05,1.1,1.05,1.0,1.0,1.05,1.2,1.35,1.4,1.35,1.2,1.0,0.85] },
+  night:   { name: "夜間高峰", w: [1.5,1.4,1.25,1.1,0.9,0.7,0.8,0.9,0.6,0.45,0.4,0.4,0.45,0.4,0.4,0.45,0.55,0.8,1.2,1.6,1.9,2.1,2.0,1.8] }
+};
+var DEFAULTS = {
+  dailyKwh: 12, profile: "evening", region: "central",
+  panelKwp: 5, batteryKwh: 10, criticalW: 300,
+  price: 3.6, feedIn: 3.2, costPerKwp: 55000, costPerBattKwh: 22000,
+  pr: 0.80, dod: 0.90, roundTrip: 0.90, cRate: 0.5,
+  discountRate: 0.03, degradation: 0.005, years: 20
+};
+
+function normFactor(key) {
+  var s = 0, d = 0;
+  SEASONS.forEach(function (x) { s += x.days * x[key]; d += x.days; });
+  return d / s; /* multiply raw factors by this so weighted mean = 1 */
+}
+var PSH_NORM = normFactor("pshFactor");
+var LOAD_NORM = normFactor("loadFactor");
+
+function seasonPsh(region, season) { return REGIONS[region].psh * season.pshFactor * PSH_NORM; }
+function seasonDailyLoad(dailyKwh, season) { return dailyKwh * season.loadFactor * LOAD_NORM; }
+
+/* Hourly solar energy (kWh in each hour) for a typical day: sine bell between
+   sunrise/sunset, normalised so the daily total = kWp * PSH * PR. */
+function solarHourly(panelKwp, region, season, pr) {
+  var daily = panelKwp * seasonPsh(region, season) * pr;
+  var w = [], sum = 0, h, t, x;
+  for (h = 0; h < 24; h++) {
+    t = h + 0.5;
+    x = (t > season.sunrise && t < season.sunset)
+      ? Math.pow(Math.sin(Math.PI * (t - season.sunrise) / (season.sunset - season.sunrise)), 1.2)
+      : 0;
+    w.push(x); sum += x;
+  }
+  return w.map(function (v) { return sum > 0 ? daily * v / sum : 0; });
+}
+
+/* Hourly load energy (kWh in each hour) from the chosen profile shape. */
+function loadHourly(dailyKwh, profileId, season) {
+  var w = PROFILES[profileId].w, sum = w.reduce(function (a, b) { return a + b; }, 0);
+  var daily = seasonDailyLoad(dailyKwh, season);
+  return w.map(function (v) { return daily * v / sum; });
+}
+
+/* One typical day of hourly dispatch. Solar serves load first, surplus charges
+   the battery, deficit discharges it, remainder is grid import/export.
+   The day is repeated 3x so battery SOC settles into a periodic state. */
+function simulateDay(solar, load, batt) {
+  var capUsable = batt.capacityKwh * batt.dod;
+  var etaC = Math.sqrt(batt.roundTrip), etaD = Math.sqrt(batt.roundTrip);
+  var pMax = batt.capacityKwh * batt.cRate; /* kW charge/discharge limit */
+  var soc = capUsable * 0.5;
+  var out = null;
+  for (var rep = 0; rep < 3; rep++) {
+    out = { gen: 0, load: 0, direct: 0, chargeIn: 0, dischargeOut: 0,
+            importKwh: 0, exportKwh: 0, socStart: soc, socEnd: soc,
+            hourly: [] };
+    for (var h = 0; h < 24; h++) {
+      var s = solar[h], l = load[h];
+      var direct = Math.min(s, l);
+      var surplus = s - direct, deficit = l - direct;
+      var charge = 0, discharge = 0, imp = 0, exp = 0;
+      if (surplus > 0 && capUsable > 0) {
+        charge = Math.min(surplus, (capUsable - soc) / etaC, pMax);
+        soc += charge * etaC;
+      }
+      exp = surplus - charge;
+      if (deficit > 0 && capUsable > 0) {
+        discharge = Math.min(deficit, soc * etaD, pMax);
+        soc -= discharge / etaD;
+      }
+      imp = deficit - discharge;
+      if (soc < 0) soc = 0;
+      if (soc > capUsable) soc = capUsable;
+      out.gen += s; out.load += l; out.direct += direct;
+      out.chargeIn += charge; out.dischargeOut += discharge;
+      out.importKwh += imp; out.exportKwh += exp;
+      out.hourly.push({ hour: h, solar: s, load: l, soc: soc,
+        socPct: capUsable > 0 ? 100 * soc / capUsable : 0,
+        importKwh: imp, exportKwh: exp, charge: charge, discharge: discharge });
+    }
+    out.socEnd = soc;
+  }
+  return out;
+}
+
+function simulate(cfg) {
+  var batt = { capacityKwh: cfg.batteryKwh, dod: cfg.dod,
+               roundTrip: cfg.roundTrip, cRate: cfg.cRate };
+  var seasons = SEASONS.map(function (season) {
+    var day = simulateDay(
+      solarHourly(cfg.panelKwp, cfg.region, season, cfg.pr),
+      loadHourly(cfg.dailyKwh, cfg.profile, season), batt);
+    return { season: season, day: day };
+  });
+  var tot = { gen: 0, load: 0, direct: 0, chargeIn: 0, dischargeOut: 0,
+              importKwh: 0, exportKwh: 0 };
+  seasons.forEach(function (r) {
+    Object.keys(tot).forEach(function (k) { tot[k] += r.day[k] * r.season.days; });
+  });
+  tot.selfConsumption = tot.gen > 0 ? (tot.gen - tot.exportKwh) / tot.gen : 0;
+  tot.selfSufficiency = tot.load > 0 ? (tot.load - tot.importKwh) / tot.load : 0;
+  return { seasons: seasons, annual: tot };
+}
+
+function economics(cfg, annual) {
+  var systemCost = cfg.panelKwp * cfg.costPerKwp + cfg.batteryKwh * cfg.costPerBattKwh;
+  var billWithout = annual.load * cfg.price;
+  var billWith = annual.importKwh * cfg.price - annual.exportKwh * cfg.feedIn;
+  var saving = billWithout - billWith;
+  var payback = saving > 0 ? systemCost / saving : Infinity;
+  var npv = -systemCost;
+  for (var t = 1; t <= cfg.years; t++) {
+    npv += saving * Math.pow(1 - cfg.degradation, t - 1) / Math.pow(1 + cfg.discountRate, t);
+  }
+  return { systemCost: systemCost, billWithout: billWithout, billWith: billWith,
+           saving: saving, payback: payback, npv: npv };
+}
+
+function backupHours(cfg) {
+  var usable = cfg.batteryKwh * cfg.dod * Math.sqrt(cfg.roundTrip); /* kWh deliverable */
+  var avgW = cfg.dailyKwh / 24 * 1000;
+  return {
+    usableKwh: usable,
+    atAverageLoad: avgW > 0 ? usable * 1000 / avgW : 0,
+    atCriticalLoad: cfg.criticalW > 0 ? usable * 1000 / cfg.criticalW : 0
+  };
+}
+
+function computeAll(cfg) {
+  var sim = simulate(cfg);
+  return { cfg: cfg, seasons: sim.seasons, annual: sim.annual,
+           econ: economics(cfg, sim.annual), backup: backupHours(cfg) };
+}
+
+function batterySweep(cfg, sizes) {
+  return sizes.map(function (kwh) {
+    var c = Object.assign({}, cfg, { batteryKwh: kwh });
+    var r = computeAll(c);
+    return { batteryKwh: kwh, selfConsumption: r.annual.selfConsumption,
+             selfSufficiency: r.annual.selfSufficiency,
+             importKwh: r.annual.importKwh, exportKwh: r.annual.exportKwh,
+             saving: r.econ.saving, payback: r.econ.payback,
+             backupCritical: r.backup.atCriticalLoad };
+  });
+}
+
+/* ---------- UI ---------- */
+var state = Object.assign({}, DEFAULTS);
+var lastResult = null, currentSeason = "summer";
+var UNITS = { dailyKwh: " kWh／日", panelKwp: " kWp", batteryKwh: " kWh",
+  criticalW: " W", price: " NT$/kWh", feedIn: " NT$/kWh",
+  costPerKwp: " NT$/kWp", costPerBattKwh: " NT$/kWh", pr: "" };
+function fmt(n, d) {
+  if (!isFinite(n)) return "—";
+  return n.toLocaleString("zh-TW", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+}
+function pct(x, d) { return fmt(100 * x, d == null ? 1 : d) + "%"; }
+
+function syncControls() {
+  document.querySelectorAll("[data-key]").forEach(function (el) {
+    el.value = state[el.getAttribute("data-key")];
+  });
+  Object.keys(UNITS).forEach(function (k) {
+    var o = document.getElementById("o-" + k);
+    if (o) o.textContent = fmt(state[k], k === "pr" ? 2 : (state[k] % 1 ? 1 : 0)) + UNITS[k];
+  });
+  document.getElementById("in-profile").value = state.profile;
+  document.getElementById("in-region").value = state.region;
+}
+
+function render() {
+  var r = computeAll(state); lastResult = r;
+  var a = r.annual, e = r.econ, b = r.backup;
+  var kpis = [
+    ["年發電量（估計）", fmt(a.gen) + " kWh", ""],
+    ["自發自用率", pct(a.selfConsumption), "good"],
+    ["用電自給率", pct(a.selfSufficiency), "good"],
+    ["年購電量", fmt(a.importKwh) + " kWh", ""],
+    ["年售電量", fmt(a.exportKwh) + " kWh", ""],
+    ["年省電費（估計）", "NT$ " + fmt(e.saving), "good"],
+    ["建置成本（估計）", "NT$ " + fmt(e.systemCost), ""],
+    ["簡單回本年限（估計）", isFinite(e.payback) ? fmt(e.payback, 1) + " 年" : "無法回本", ""],
+    ["20 年 NPV（估計）", "NT$ " + fmt(e.npv), e.npv >= 0 ? "good" : ""],
+    ["停電備援（關鍵負載）", fmt(b.atCriticalLoad, 1) + " 小時", "good"],
+    ["停電備援（平均負載）", fmt(b.atAverageLoad, 1) + " 小時", ""],
+    ["電池可用電量", fmt(b.usableKwh, 1) + " kWh", ""]
+  ];
+  document.getElementById("kpis").innerHTML = kpis.map(function (k) {
+    return '<div class="kpi ' + k[2] + '"><div class="v">' + k[1] + '</div><div class="k">' + k[0] + "</div></div>";
+  }).join("");
+
+  var v = document.getElementById("verdict");
+  if (state.panelKwp === 0 && state.batteryKwh === 0) {
+    v.textContent = "尚未設定太陽能板與電池：請調整左側容量滑桿開始規劃。";
+  } else if (isFinite(e.payback) && e.payback <= 12) {
+    v.textContent = "估計回本年限約 " + fmt(e.payback, 1) + " 年，在模組壽命（約 20–25 年）內有機會回收成本；實際結果受電價、躉購費率與施工報價影響。";
+  } else {
+    v.textContent = "估計回本年限約 " + (isFinite(e.payback) ? fmt(e.payback, 1) + " 年" : "超過模組壽命") +
+      "。台灣住宅電價相對低廉，家用儲能的財務回本通常較長，其價值多在停電備援與用電自主；可嘗試提高白天用電比例、縮小電池或降低建置成本假設再比較。";
+  }
+
+  /* season tabs + chart + table */
+  document.getElementById("seasonTabs").innerHTML = SEASONS.map(function (s) {
+    return '<button data-season="' + s.id + '"' + (s.id === currentSeason ? ' class="on"' : "") + ">" + s.name + "</button>";
+  }).join("");
+  document.querySelectorAll("#seasonTabs button").forEach(function (btn) {
+    btn.addEventListener("click", function () { currentSeason = btn.getAttribute("data-season"); render(); });
+  });
+  var cur = r.seasons.filter(function (x) { return x.season.id === currentSeason; })[0];
+  drawChart(cur.day.hourly);
+  var rows = "<tr><th>季節（典型日）</th><th>發電 kWh</th><th>用電 kWh</th><th>購電 kWh</th><th>售電 kWh</th><th>自用率</th></tr>";
+  r.seasons.forEach(function (x) {
+    var d = x.day;
+    rows += "<tr" + (x.season.id === currentSeason ? ' class="hl"' : "") + "><td>" + x.season.name +
+      "</td><td>" + fmt(d.gen, 1) + "</td><td>" + fmt(d.load, 1) + "</td><td>" + fmt(d.importKwh, 1) +
+      "</td><td>" + fmt(d.exportKwh, 1) + "</td><td>" + (d.gen > 0 ? pct((d.gen - d.exportKwh) / d.gen, 0) : "—") + "</td></tr>";
+  });
+  document.getElementById("seasonTable").innerHTML = rows;
+
+  var sweep = batterySweep(state, [0, 2.5, 5, 7.5, 10, 15, 20]);
+  var srows = "<tr><th>電池 kWh</th><th>自發自用率</th><th>自給率</th><th>年購電 kWh</th><th>年省 NT$</th><th>回本（年）</th><th>備援（小時）</th></tr>";
+  sweep.forEach(function (s) {
+    srows += "<tr" + (Math.abs(s.batteryKwh - state.batteryKwh) < 1e-9 ? ' class="hl"' : "") + "><td>" + s.batteryKwh +
+      "</td><td>" + pct(s.selfConsumption, 0) + "</td><td>" + pct(s.selfSufficiency, 0) + "</td><td>" + fmt(s.importKwh) +
+      "</td><td>" + fmt(s.saving) + "</td><td>" + (isFinite(s.payback) ? fmt(s.payback, 1) : "—") +
+      "</td><td>" + fmt(s.backupCritical, 1) + "</td></tr>";
+  });
+  document.getElementById("sweepTable").innerHTML = srows;
+}
+
+function drawChart(hourly) {
+  var cv = document.getElementById("chart");
+  if (!cv || typeof cv.getContext !== "function") return;
+  var ctx = null;
+  try { ctx = cv.getContext("2d"); } catch (e) { ctx = null; }
+  if (!ctx) return;
+  var W = cv.width, H = cv.height, padL = 44, padR = 44, padT = 14, padB = 30;
+  var iw = W - padL - padR, ih = H - padT - padB;
+  var maxKw = 0.5;
+  hourly.forEach(function (h) { maxKw = Math.max(maxKw, h.solar, h.load); });
+  maxKw *= 1.15;
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = "12px sans-serif"; ctx.fillStyle = "#5b6b7a"; ctx.strokeStyle = "#dde4ea";
+  for (var g = 0; g <= 4; g++) {
+    var y = padT + ih - ih * g / 4;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + iw, y); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText(fmt(maxKw * g / 4, 1), padL - 6, y + 4);
+    ctx.textAlign = "left"; ctx.fillText(String(g * 25) + "%", padL + iw + 6, y + 4);
+  }
+  ctx.textAlign = "center";
+  for (var hh = 0; hh <= 24; hh += 4) {
+    ctx.fillText(String(hh) + ":00", padL + iw * hh / 24, H - 8);
+  }
+  function line(key, color, scale) {
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 2.4;
+    hourly.forEach(function (h, i) {
+      var x = padL + iw * (i + 0.5) / 24;
+      var yy = padT + ih - ih * (h[key] / scale);
+      if (i === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    });
+    ctx.stroke(); ctx.lineWidth = 1;
+  }
+  line("socPct", "#1f7a5c", 100);
+  line("solar", "#e8862e", maxKw);
+  line("load", "#2563a8", maxKw);
+}
+
+document.querySelectorAll("[data-key]").forEach(function (el) {
+  el.addEventListener("input", function () {
+    var k = el.getAttribute("data-key"), val = parseFloat(el.value);
+    if (isFinite(val)) { state[k] = val; syncControls(); render(); }
+  });
+});
+document.getElementById("in-profile").addEventListener("change", function (e) { state.profile = e.target.value; render(); });
+document.getElementById("in-region").addEventListener("change", function (e) { state.region = e.target.value; render(); });
+
+syncControls();
+render();
+
+window.__app = {
+  REGIONS: REGIONS, SEASONS: SEASONS, PROFILES: PROFILES, DEFAULTS: DEFAULTS,
+  seasonPsh: seasonPsh, seasonDailyLoad: seasonDailyLoad,
+  solarHourly: solarHourly, loadHourly: loadHourly,
+  simulateDay: simulateDay, simulate: simulate,
+  economics: economics, backupHours: backupHours,
+  computeAll: computeAll, batterySweep: batterySweep,
+  getState: function () { return Object.assign({}, state); },
+  setState: function (patch) { Object.assign(state, patch); syncControls(); render(); return lastResult; },
+  getLastResult: function () { return lastResult; }
+};
+</script>
+</body>
+</html>
